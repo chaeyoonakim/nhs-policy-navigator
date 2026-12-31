@@ -50,7 +50,10 @@ def test_select_strategy_uses_default_without_history() -> None:
 
 
 def test_select_strategy_learns_after_five_runs() -> None:
-    history = [{"_id": "text_search", "avg_score": 4.8, "count": 7}]
+    history = [
+        {"_id": "text_search", "avg_score": 4.8, "count": 7},
+        {"_id": "vector_search", "avg_score": 3.0, "count": 2},
+    ]
     strategy, source = agent.select_strategy("conceptual", history)
     assert strategy == "text_search"
     assert source == "learned"
@@ -75,6 +78,56 @@ def test_retrieve_hybrid_dedupes_by_id(monkeypatch: pytest.MonkeyPatch) -> None:
     merged = agent.retrieve_hybrid("q", FakeCollection(), n=6)
 
     assert [r["_id"] for r in merged] == ["a", "b", "c"]
+
+
+def test_select_strategy_needs_two_strategies_to_learn() -> None:
+    history = [{"_id": "text_search", "avg_score": 1.0, "count": 20}]
+    assert agent.select_strategy("factual", history) == ("hybrid_search", "default")
+
+
+# -- Retrieval fallback --------------------------------------------------------
+
+_HIT = [{"_id": "a", "text": "plan text"}]
+
+
+@pytest.mark.parametrize(
+    ("strategy", "empty", "fallback"),
+    [
+        ("text_search", "retrieve_text", "vector_search"),
+        ("vector_search", "retrieve_vector", "text_search"),
+    ],
+)
+def test_retrieve_with_fallback_uses_other_retriever(
+    monkeypatch: pytest.MonkeyPatch, strategy: str, empty: str, fallback: str
+) -> None:
+    monkeypatch.setattr(agent, "retrieve_text", lambda *_a, **_k: _HIT)
+    monkeypatch.setattr(agent, "retrieve_vector", lambda *_a, **_k: _HIT)
+    monkeypatch.setattr(agent, empty, lambda *_a, **_k: [])
+
+    assert agent.retrieve_with_fallback(strategy, "q", FakeCollection()) == (_HIT, fallback)
+
+
+@pytest.mark.parametrize("strategy", ["text_search", "vector_search", "hybrid_search"])
+def test_retrieve_with_fallback_when_both_empty(monkeypatch: pytest.MonkeyPatch, strategy: str) -> None:
+    monkeypatch.setattr(agent, "retrieve_text", lambda *_a, **_k: [])
+    monkeypatch.setattr(agent, "retrieve_vector", lambda *_a, **_k: [])
+
+    chunks, _ = agent.retrieve_with_fallback(strategy, "q", FakeCollection())
+
+    assert chunks == []
+
+
+@pytest.mark.parametrize("strategy", ["text_search", "vector_search", "hybrid_search"])
+def test_retrieve_with_fallback_when_both_raise(monkeypatch: pytest.MonkeyPatch, strategy: str) -> None:
+    class BrokenCollection(FakeCollection):
+        def aggregate(self, _pipeline: list) -> list:
+            raise RuntimeError("search unavailable")
+
+    monkeypatch.setattr(agent, "get_embedding", lambda _q: [1.0])
+
+    chunks, _ = agent.retrieve_with_fallback(strategy, "q", BrokenCollection())
+
+    assert chunks == []
 
 
 # -- Re-ranking ----------------------------------------------------------------
@@ -104,9 +157,16 @@ def test_rerank_chunks_handles_garbage_scores(monkeypatch: pytest.MonkeyPatch) -
 # -- Answer generation ---------------------------------------------------------
 
 
-def test_generate_answer_returns_gap_message_when_empty() -> None:
+def test_generate_answer_reports_failed_search_when_empty() -> None:
     answer = agent.generate_answer("q", "factual", [], [], [])
-    assert "No relevant content" in answer
+    assert answer == agent.SEARCH_FAILED_MESSAGE
+
+
+def test_generate_answer_does_not_judge_gaps_without_plan_text(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(agent, "llm", lambda _prompt: pytest.fail("model should not be called"))
+    news = [{"title": "t", "description": "d", "pub_date": "today"}]
+
+    assert agent.generate_answer("q", "gap_analysis", [], news) == agent.SEARCH_FAILED_MESSAGE
 
 
 def test_generate_answer_passes_context_to_llm(monkeypatch: pytest.MonkeyPatch) -> None:

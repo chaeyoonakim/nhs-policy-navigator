@@ -6,6 +6,17 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- `factual` queries now default to `hybrid_search`.
+- A strategy is learned only once two or more can be compared; runs that
+  retrieved nothing are ignored.
+
+### Fixed
+
+- Text or vector search that finds nothing now falls back to the other.
+- An empty search is reported as a failed search, not as a gap in the plan.
+
 ## [1.1.0] - 2026-06-25
 
 ### Added

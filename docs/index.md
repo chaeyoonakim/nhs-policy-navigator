@@ -10,6 +10,7 @@ before retrieving, then logs every decision so it can adapt over time.
 - [Architecture](architecture.md) — components, data flow and the retrieval pipeline.
 - [User guide](user_guide.md) — setup, running the app and the data pipeline.
 - [RAP compliance](rap_compliance.md) — how this repository meets each RAP level.
+- [Robustness plan](robustness_plan.md) — why the app can fail on a simple question, and the fixes.
 
 ## Quick links
 
