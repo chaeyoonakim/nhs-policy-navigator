@@ -28,7 +28,7 @@ For every query, the agent:
    - `gap_analysis` -> NHS plan + live NHS news + post-July-2025 NHS publications
 3. **Selects a retrieval strategy** based on type — keyword search, vector search, or hybrid — using MongoDB Atlas
 4. **Re-ranks retrieved chunks** by query relevance before generation
-5. **Checks historical performance** — after 5+ queries of the same type, the agent switches to whichever strategy has scored highest, adapting autonomously
+5. **Checks historical performance** — once two strategies can be compared, the agent switches to the higher scorer if it has 5+ runs
 6. **Generates a grounded answer** with source-aware citations (plan pages + live sources where relevant)
 7. **Self-evaluates** result quality (1–5 score) and **logs everything back to MongoDB**, enabling future adaptation
 
@@ -222,7 +222,7 @@ Two indexes are created automatically by `ingest.py`:
 
 | Query | Classified as | Strategy |
 |---|---|---|
-| What are the NHS targets for GP access by 2028? | `factual` | Text search |
+| What are the NHS targets for GP access by 2028? | `factual` | Hybrid search |
 | What does the plan say about AI in the NHS? | `conceptual` | Vector search |
 | How does hospital care compare to community care? | `comparative` | Hybrid search |
 | Does the plan address mental health in prisons? | `gap_analysis` | Vector search |
@@ -301,7 +301,8 @@ Answers are generated to mirror the writing style of the NHS 10 Year Health Plan
 
 - **Classification**: `factual`, `conceptual`, `comparative`, `gap_analysis`
 - **Strategy options**: `text_search`, `vector_search`, `hybrid_search`
-- **Learning rule**: if a query type has >=5 historical runs, use the best average-scoring strategy for that type
+- **Fallback**: if text or vector search finds nothing, the other is tried
+- **Learning rule**: once two or more strategies have results for a query type, and the best average scorer has >=5 runs, use it
 - **Re-ordering**: plan chunks are re-ranked by an LLM relevance score (0-10)
 - **Source routing**: sources are chosen before retrieval based on query type
 

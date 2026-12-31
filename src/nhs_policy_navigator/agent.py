@@ -27,7 +27,7 @@ _VALID_TYPES = {"factual", "conceptual", "comparative", "gap_analysis"}
 _USER_AGENT = {"User-Agent": "NHS-Policy-Navigator/1.0"}
 
 DEFAULT_STRATEGY = {
-    "factual": "text_search",
+    "factual": "hybrid_search",
     "conceptual": "vector_search",
     "comparative": "hybrid_search",
     "gap_analysis": "vector_search",
@@ -326,6 +326,12 @@ def rerank_chunks(query: str, chunks: list[dict]) -> list[dict]:
 
 # -- Answer generation ---------------------------------------------------------
 
+SEARCH_FAILED_MESSAGE = (
+    "The search of the NHS 10 Year Health Plan returned no results, so this question "
+    "could not be answered. This does not mean the plan leaves the topic out. "
+    "Please try again."
+)
+
 _TYPE_INSTRUCTIONS = {
     "factual": (
         "Open with one declarative sentence that states the fact, figure or target directly — "
@@ -416,11 +422,9 @@ def generate_answer(
     news_items = news_items or []
     pub_items = pub_items or []
 
-    if not chunks and not news_items and not pub_items:
-        return (
-            "No relevant content found in the NHS 10 Year Health Plan for this query. "
-            "This may represent a genuine gap."
-        )
+    # Without plan text the model cannot tell a failed search from a real gap.
+    if not chunks:
+        return SEARCH_FAILED_MESSAGE
 
     instructions = _TYPE_INSTRUCTIONS.get(query_type, _TYPE_INSTRUCTIONS["conceptual"])
     context = _build_context(chunks, news_items, pub_items)
@@ -465,11 +469,14 @@ def evaluate_relevance(query: str, chunks: list[dict]) -> float:
 def select_strategy(query_type: str, history: list[dict]) -> tuple[str, str]:
     """Pick a retrieval strategy, learning from history after enough runs.
 
+    ``history`` is ordered by average score, best first.
+
     Returns:
-        A ``(strategy, source)`` tuple where ``source`` is ``"learned"`` once a
-        query type has five or more historical runs, else ``"default"``.
+        A ``(strategy, source)`` tuple where ``source`` is ``"learned"`` once at
+        least two strategies can be compared and the best one has five or more
+        runs, else ``"default"``.
     """
-    if history and history[0]["count"] >= 5:
+    if len(history) >= 2 and history[0]["count"] >= 5:
         return history[0]["_id"], "learned"
     return DEFAULT_STRATEGY.get(query_type, "vector_search"), "default"
 
@@ -481,6 +488,27 @@ def _retrieve(strategy: str, query: str, collection: Collection) -> list[dict]:
     if strategy == "hybrid_search":
         return retrieve_hybrid(query, collection)
     return retrieve_vector(query, collection)
+
+
+def retrieve_with_fallback(strategy: str, query: str, collection: Collection) -> tuple[list[dict], str]:
+    """Retrieve with ``strategy``, trying the other retriever if it finds nothing.
+
+    Returns:
+        A ``(chunks, strategy)`` tuple naming the strategy that was last tried.
+        ``hybrid_search`` already runs both retrievers, so it has no fallback.
+    """
+    chunks = _retrieve(strategy, query, collection)
+    if chunks:
+        return chunks, strategy
+
+    fallback = {"text_search": "vector_search", "vector_search": "text_search"}.get(strategy)
+    if fallback:
+        logger.warning("%s returned nothing; falling back to %s", strategy, fallback)
+        strategy = fallback
+        chunks = _retrieve(strategy, query, collection)
+    if not chunks:
+        logger.error("Retrieval returned no plan chunks for query")
+    return chunks, strategy
 
 
 def adaptive_retrieve(
@@ -504,7 +532,8 @@ def adaptive_retrieve(
     history = list(
         log_col.aggregate(
             [
-                {"$match": {"query_type": query_type}},
+                # Runs that retrieved nothing say nothing about a strategy's quality.
+                {"$match": {"query_type": query_type, "chunk_count": {"$gt": 0}}},
                 {
                     "$group": {
                         "_id": "$strategy",
@@ -520,7 +549,8 @@ def adaptive_retrieve(
     strategy, strategy_source = select_strategy(query_type, history)
     logger.info("Query classified as %s; using %s strategy (%s)", query_type, strategy, strategy_source)
 
-    chunks = rerank_chunks(query, _retrieve(strategy, query, chunks_col))
+    chunks, strategy = retrieve_with_fallback(strategy, query, chunks_col)
+    chunks = rerank_chunks(query, chunks)
     news_items = fetch_nhs_news(query) if "news" in sources else []
     pub_items = fetch_nhs_publications(query) if "publications" in sources else []
     answer = generate_answer(query, query_type, chunks, news_items, pub_items)

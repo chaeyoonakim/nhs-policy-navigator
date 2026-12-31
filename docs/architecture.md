@@ -42,8 +42,8 @@ classify -> select_sources -> retrieve -> rerank -> generate -> evaluate -> log 
 |---|---|---|
 | Classify | `classify_query` | `factual`, `conceptual`, `comparative` or `gap_analysis`. |
 | Route sources | `select_sources` | Plan only, plan + news, or plan + news + publications. |
-| Select strategy | `select_strategy` | Default per type, or the best-scoring strategy once a type has ≥5 runs. |
-| Retrieve | `retrieve_text` / `retrieve_vector` / `retrieve_hybrid` | MongoDB Atlas full-text, vector or hybrid search. |
+| Select strategy | `select_strategy` | Default per type, or the best-scoring of two or more strategies once it has ≥5 runs. |
+| Retrieve | `retrieve_text` / `retrieve_vector` / `retrieve_hybrid` | MongoDB Atlas full-text, vector or hybrid search; `retrieve_with_fallback` tries the other retriever if one finds nothing. |
 | Re-rank | `rerank_chunks` | LLM relevance score (0–10) re-orders plan chunks. |
 | Generate | `generate_answer` | Grounded, source-aware answer in the plan's house style. |
 | Evaluate | `evaluate_relevance` | Self-evaluated quality score (1–5). |

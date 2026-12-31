@@ -50,6 +50,8 @@ text, which the endpoint cannot format. This is not confirmed.
 
 ### 2. Never fail on an empty first search
 
+Implemented.
+
 - Fall back to the other retrievers when one returns nothing.
 - Use `hybrid_search` as the default for `factual` queries.
 - Only learn a strategy once at least two have been compared, and ignore runs
