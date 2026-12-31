@@ -9,7 +9,7 @@
 ## Installation
 
 ```bash
-git clone https://github.com/chaeyoonyunakim/nhs-policy-navigator.git
+git clone https://github.com/chaeyoonakim/nhs-policy-navigator.git
 cd nhs-policy-navigator
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 make install-dev        # or: pip install -r requirements-dev.txt

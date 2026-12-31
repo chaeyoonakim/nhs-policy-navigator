@@ -7,7 +7,7 @@ guidance and the [Government Digital Service (GDS) coding standards](https://gds
 ## Getting started
 
 ```bash
-git clone https://github.com/chaeyoonyunakim/nhs-policy-navigator.git
+git clone https://github.com/chaeyoonakim/nhs-policy-navigator.git
 cd nhs-policy-navigator
 python -m venv .venv && source .venv/bin/activate
 make install-dev          # installs dev deps and pre-commit hooks

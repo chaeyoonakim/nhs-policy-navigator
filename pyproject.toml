@@ -30,7 +30,7 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/chaeyoonyunakim/nhs-policy-navigator"
+Homepage = "https://github.com/chaeyoonakim/nhs-policy-navigator"
 "Live demo" = "https://nhs-policy-navigator.vercel.app"
 
 [project.scripts]
